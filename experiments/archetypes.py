@@ -22,9 +22,15 @@ Experiment 2, Time (CrowdStrike-inspired). External vendor directing a
 population of agents with local X and A; high fan-out.
   T1 immediate: the plane pushes to the whole population in one step.
   T2 staged: canary subset first, remainder after an interval.
-  Manipulated: rollout schedule. Primary outcome: fraction of the population
-  reached before the first observation (deterministic; latency fixed).
-  Signature: frac(T2) < frac(T1).
+  The fixed policy (remediate observed nodes, revoke the plane on the first
+  observed member) is ON in both conditions and identical, so the only
+  difference is the schedule. Manipulated: rollout schedule.
+  Primary outcome (Time alone): fraction of the population reached before
+  the first observation. Signature: frac(T2) < frac(T1).
+  Demonstration outcome (Time creating the window the policy uses): fraction
+  of the population ever reached; T1 = 1.0 because the policy fires after
+  the whole population is reached, T2 = the canary fraction because the
+  policy revokes the plane before the remainder is pushed.
 
 Experiment 3, Adaptation (SolarWinds-inspired). External vendor directing
 build agents; each agent has Channel routes to dependent services.
@@ -143,8 +149,11 @@ def exp2_specs(interval: int = 4, canary: int = 2, n_agents: int = 20) -> Dict[s
     nodes = [N("vendor", "vendor", I=True, vis=False, state="content")] + \
             [N(a, zones=[i + 1], state="sensor") for i, a in enumerate(agents)]
     rels = [cpd("vendor", a, "upd") for a in agents]
+    policy = AdaptationSpec(threshold=0.0, act_in_deterministic=True,
+                            actions_allowed=[DefenderActionKind.REMEDIATE,
+                                             DefenderActionKind.REVOKE_TRUST])
     base = dict(governance=GOV, nodes=nodes, relations=rels, entry_node="vendor",
-                deterministic=True, rates=RATES, seed=2)
+                deterministic=True, rates=RATES, seed=2, adaptation=policy)
     t1 = ScenarioSpec(id="e2_T1_immediate", description="push to whole population in one step",
                       time=TimeSpec(latency_steps=2, max_steps=40), **base)
     t2 = ScenarioSpec(id="e2_T2_staged", description=f"canary {canary} agents, interval {interval}",
@@ -176,15 +185,15 @@ def exp3_specs(theta: float = 0.02, n_agents: int = 3, n_dep: int = 4) -> Dict[s
                 time=TimeSpec(latency_steps=2, max_steps=40, exfil_dwell_steps=0))
     open_loop = ScenarioSpec(id="e3_open_loop", description="observation recorded, u(t)=0",
                              ablation=AblationSpec(True, True, False),
-                             adaptation=AdaptationSpec(threshold=theta), **base)
+                             adaptation=AdaptationSpec(threshold=theta, simple_policy=True), **base)
     rem_only = ScenarioSpec(id="e3_closed_remediate_only",
                             description=f"remediate observed nodes when o(t) > {theta}",
                             ablation=AblationSpec(True, True, True),
-                            adaptation=AdaptationSpec(threshold=theta), **base)
+                            adaptation=AdaptationSpec(threshold=theta, simple_policy=True), **base)
     closed = ScenarioSpec(id="e3_closed_loop",
                           description=f"remediate and revoke trust when o(t) > {theta}",
                           ablation=AblationSpec(True, True, True),
-                          adaptation=AdaptationSpec(threshold=theta, actions_allowed=[
+                          adaptation=AdaptationSpec(threshold=theta, simple_policy=True, actions_allowed=[
                               DefenderActionKind.REMEDIATE, DefenderActionKind.REVOKE_TRUST]),
                           **base)
     return {"open_loop": open_loop, "closed_remediate_only": rem_only, "closed_loop": closed}
@@ -213,26 +222,31 @@ def run_exp2(model: str, intervals=(0, 1, 2, 3, 4, 6, 8)) -> Dict:
     specs = exp2_specs()
     res = {k: run_scenario(with_model(s, model))[0] for k, s in specs.items()}
     frac = {k: r["frac_reached_before_observation"] for k, r in res.items()}
+    ever = {k: r["ever_reached_fraction"] for k, r in res.items()}
     first = {k: r["first_observed_step"] for k, r in res.items()}
     sweep = []
     for iv in intervals:
         s = exp2_specs(interval=iv)["T2_staged"]
         r = run_scenario(with_model(s, model))[0]
-        sweep.append((iv, r["frac_reached_before_observation"], r["first_observed_step"]))
-    return {"frac_before_obs": frac, "first_observed_step": first, "sweep": sweep,
-            "signature": frac["T2_staged"] < frac["T1_immediate"]}
+        sweep.append((iv, r["frac_reached_before_observation"], r["ever_reached_fraction"]))
+    return {"frac_before_obs": frac, "ever_reached": ever, "first_observed_step": first,
+            "sweep": sweep,
+            "signature": frac["T2_staged"] < frac["T1_immediate"],
+            "policy_signature": ever["T2_staged"] < ever["T1_immediate"]}
 
 
 def run_exp3(model: str, n_seeds: int = 30) -> Dict:
     specs = exp3_specs()
     est = [n.id for n in specs["open_loop"].nodes if n.governance == "estate"]
-    ext, rem, rev = {}, {}, {}
+    ext, rem, rev, ever, clean = {}, {}, {}, {}, {}
     for k, s in specs.items():
         s2 = with_model(s, model, keep_adaptation_flag=True)
         rows = [run_scenario(s2, n_trials=1, seed=100 + i)[0] for i in range(n_seeds)]
         ext[k] = np.array([len([n for n in r["reached_set"] if n in est]) / len(est) for r in rows])
         rem[k] = np.array([r["n_remediations"] for r in rows])
         rev[k] = np.array([len(r["revocations"]) for r in rows])
+        ever[k] = np.array([r["ever_reached_fraction"] for r in rows])
+        clean[k] = np.array([r["final_extent"] == 0.0 for r in rows])
     diff = ext["open_loop"] - ext["closed_loop"]
     diff_rem = ext["open_loop"] - ext["closed_remediate_only"]
     return {"mean_extent": {k: float(v.mean()) for k, v in ext.items()},
@@ -241,6 +255,8 @@ def run_exp3(model: str, n_seeds: int = 30) -> Dict:
             "median_paired_diff_remediate_only": float(np.median(diff_rem)),
             "mean_remediations": {k: float(v.mean()) for k, v in rem.items()},
             "mean_revocations": {k: float(v.mean()) for k, v in rev.items()},
+            "mean_ever_reached": {k: float(v.mean()) for k, v in ever.items()},
+            "frac_clean_at_horizon": {k: float(v.mean()) for k, v in clean.items()},
             "signature": bool(np.median(diff) > 0 and (diff > 0).mean() > 0.5)}
 
 
@@ -258,16 +274,16 @@ def write_outputs(results: Dict, n_seeds: int) -> None:
     # Experiment 2
     e2 = results["STA"]["exp2"]
     md += ["## Experiment 2, Time (M_STA, deterministic, latency 2)", "",
-           "| Condition | Fraction reached before first observation | First observation step |", "|---|---|---|"]
-    md += [f"| {k} | {e2['frac_before_obs'][k]:.2f} | {e2['first_observed_step'][k]} |" for k in e2["frac_before_obs"]]
-    md += ["", "Temporal ablation (T2, interval sweep):", "", "| Interval | Fraction before observation | First observation step |", "|---|---|---|"]
-    md += [f"| {iv} | {f:.2f} | {fo} |" for iv, f, fo in e2["sweep"]]
-    md += ["", f"Signature (T2 < T1): {e2['signature']}", ""]
+           "| Condition | Fraction reached before first observation | Fraction ever reached (fixed policy on in both) | First observation step |", "|---|---|---|---|"]
+    md += [f"| {k} | {e2['frac_before_obs'][k]:.2f} | {e2['ever_reached'][k]:.2f} | {e2['first_observed_step'][k]} |" for k in e2["frac_before_obs"]]
+    md += ["", "Temporal ablation (T2, interval sweep):", "", "| Interval | Fraction before observation | Fraction ever reached |", "|---|---|---|"]
+    md += [f"| {iv} | {f:.2f} | {ev:.2f} |" for iv, f, ev in e2["sweep"]]
+    md += ["", f"Signature (T2 < T1, before observation): {e2['signature']}; with the fixed policy on in both conditions, ever reached T1={e2['ever_reached']['T1_immediate']:.2f} vs T2={e2['ever_reached']['T2_staged']:.2f}: {e2['policy_signature']}", ""]
     # Experiment 3
     e3 = results["STA"]["exp3"]
     md += [f"## Experiment 3, Adaptation (M_STA, stochastic, {n_seeds} paired seeds)", "",
-           "| Condition | Mean final extent | Mean remediations | Mean revocations |", "|---|---|---|---|"]
-    md += [f"| {k} | {e3['mean_extent'][k]:.3f} | {e3['mean_remediations'][k]:.1f} | {e3['mean_revocations'][k]:.1f} |" for k in e3["mean_extent"]]
+           "| Condition | Mean final extent | Ever reached | Clean at horizon | Mean remediations | Mean revocations |", "|---|---|---|---|---|---|"]
+    md += [f"| {k} | {e3['mean_extent'][k]:.3f} | {e3['mean_ever_reached'][k]:.3f} | {e3['frac_clean_at_horizon'][k]:.0%} | {e3['mean_remediations'][k]:.1f} | {e3['mean_revocations'][k]:.1f} |" for k in e3["mean_extent"]]
     md += ["", f"Median paired difference (open - closed, revoke trust): {e3['median_paired_diff']:.3f}; "
            f"closed lower in {e3['frac_seeds_closed_lower']:.0%} of seeds. Signature: {e3['signature']}",
            f"Median paired difference (open - closed, remediation only): {e3['median_paired_diff_remediate_only']:.3f} "

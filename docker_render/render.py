@@ -33,7 +33,30 @@ from cemt_core.spec import Condition, RelationClass, ScenarioSpec
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def node_envs(spec: ScenarioSpec, addrs: Dict[str, str] | None = None) -> Dict[str, Dict[str, str]]:
+def _gates(spec: ScenarioSpec, net) -> Dict[str, Dict[str, float]]:
+    """Per-node delivery probabilities by relation class, as the model gates
+    them (Layer 2), from the network's Beta draws. 1.0 in deterministic mode."""
+    r = spec.rates
+    out = {}
+    for i, nid in enumerate(net.ids):
+        if spec.deterministic:
+            out[nid] = {"P_CONN": 1.0, "P_CHAN": 1.0, "P_CP": 1.0}
+            continue
+        xa = float(net.x_prob[i] * net.a_prob[i] * r.threat_capability)
+        base_tp = 1.0 - 1.0 / (1.0 + r.dependency_factor)
+        out[nid] = {"P_CONN": min(1.0, r.beta_conn * xa),
+                    "P_CHAN": min(1.0, base_tp * float(net.a_prob[i]) * r.threat_capability),
+                    "P_CP": min(1.0, r.beta_conn * min(1.0, r.authority_boost) * xa)}
+    return out
+
+
+def node_envs(spec: ScenarioSpec, addrs: Dict[str, str] | None = None,
+              trial_seed: int | None = None) -> Dict[str, Dict[str, str]]:
+    import numpy as _np
+    from cemt_core.network import build_network
+    net = build_network(spec, _np.random.default_rng(spec.seed))
+    gates = _gates(spec, net)
+    rollout = {g: {net.ids[m]: d for m, d in dm.items()} for g, dm in net.rollout_delays.items()}
     peers: Dict[str, set] = defaultdict(set)
     x_sup: Dict[str, set] = defaultdict(set)
     a_sup: Dict[str, set] = defaultdict(set)
@@ -75,20 +98,27 @@ def node_envs(spec: ScenarioSpec, addrs: Dict[str, str] | None = None) -> Dict[s
             "CONN_PEERS": ",".join(sorted(peers[n.id])),
             "CHANNEL_DOWNSTREAM": ",".join(sorted(ch_down[n.id])),
             "CP_MEMBER_TOKENS": ",".join(member_cp_tokens[n.id]),
+            "VISIBLE": "1" if n.visible else "0",
+            "P_CONN": f"{gates[n.id]['P_CONN']:.6f}",
+            "P_CHAN": f"{gates[n.id]['P_CHAN']:.6f}",
+            "P_CP": f"{gates[n.id]['P_CP']:.6f}",
+            "RNG_SEED": str((trial_seed if trial_seed is not None else spec.seed) * 1000 + net.index[n.id]),
         }
         if n.id in ctl_of:
             g = ctl_of[n.id]
             e["CP_GROUP"] = g
             e["CP_MEMBERS"] = ",".join(sorted(cp_members[g]))
             e["CP_TOKEN"] = f"tok-{g}"
+            if g in rollout:
+                e["ROLLOUT"] = ",".join(f"{m}={d}" for m, d in sorted(rollout[g].items()))
         if addrs:
             e["ADDRS"] = ",".join(f"{k}={v}" for k, v in addrs.items())
         envs[n.id] = e
     return envs
 
 
-def compose_dict(spec: ScenarioSpec) -> Dict:
-    envs = node_envs(spec)
+def compose_dict(spec: ScenarioSpec, trial_seed: int | None = None) -> Dict:
+    envs = node_envs(spec, trial_seed=trial_seed)
     networks = {"observer": {}, "route": {}}
     services: Dict[str, Dict] = {}
     for n in spec.nodes:
@@ -135,10 +165,11 @@ CMD ["python", "node_service.py"]
 """
 
 
-def write_bundle(spec: ScenarioSpec, out_dir: str, cemt_core_dir: str | None = None) -> str:
+def write_bundle(spec: ScenarioSpec, out_dir: str, cemt_core_dir: str | None = None,
+                 trial_seed: int | None = None) -> str:
     os.makedirs(os.path.join(out_dir, "out"), exist_ok=True)
     with open(os.path.join(out_dir, "compose.yaml"), "w") as f:
-        yaml.safe_dump(compose_dict(spec), f, sort_keys=False)
+        yaml.safe_dump(compose_dict(spec, trial_seed), f, sort_keys=False)
     with open(os.path.join(out_dir, "Dockerfile"), "w") as f:
         f.write(DOCKERFILE)
     shutil.copy(os.path.join(HERE, "node_service.py"), out_dir)

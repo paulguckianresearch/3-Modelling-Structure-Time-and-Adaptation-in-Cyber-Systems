@@ -364,8 +364,11 @@ adaptation:
   sigma_d: 0.03
   sigma_r: 0.5
   threshold: 0.0
+  act_in_deterministic: true
+  simple_policy: false
   actions_allowed:
   - remediate
+  - revoke_trust
 rates:
   threat_capability: 1.0
   authority_rate: 0.8

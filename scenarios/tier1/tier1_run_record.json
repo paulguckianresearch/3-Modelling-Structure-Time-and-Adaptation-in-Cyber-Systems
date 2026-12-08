@@ -1,8 +1,8 @@
 {
-  "core_version": "0.7",
-  "run_at": "2026-09-16T18:39:51+00:00",
-  "mode": "docker",
-  "frozen_set_digest": "8477d51c0bd25c76fd7cc093f95c02024dfa4d19372acc99ba0bf8b5dfa794bd",
+  "core_version": "0.8",
+  "run_at": "2026-09-17T15:23:43+00:00",
+  "mode": "local_harness",
+  "frozen_set_digest": "97dbae4714b278aa322588f69291cf10637fc1aaeedd434eb7590d9edbea3a09",
   "pre_registered": true,
   "n_pass": 20,
   "n": 20,
@@ -17,7 +17,7 @@
       "theory_model": "ok",
       "cuts": "-",
       "pass": true,
-      "secs": 22.5
+      "secs": 0.4
     },
     {
       "scenario": "c02_zone_isolation",
@@ -29,7 +29,7 @@
       "theory_model": "ok",
       "cuts": "-",
       "pass": true,
-      "secs": 18.8
+      "secs": 0.3
     },
     {
       "scenario": "c03_no_interface",
@@ -41,7 +41,7 @@
       "theory_model": "ok",
       "cuts": "-",
       "pass": true,
-      "secs": 16.7
+      "secs": 0.4
     },
     {
       "scenario": "c04_no_execution_pathway",
@@ -53,7 +53,7 @@
       "theory_model": "ok",
       "cuts": "-",
       "pass": true,
-      "secs": 17.5
+      "secs": 0.3
     },
     {
       "scenario": "c05_no_authority",
@@ -65,7 +65,7 @@
       "theory_model": "ok",
       "cuts": "-",
       "pass": true,
-      "secs": 18.2
+      "secs": 0.4
     },
     {
       "scenario": "c06_directing_external_trust",
@@ -77,7 +77,7 @@
       "theory_model": "ok",
       "cuts": "-",
       "pass": true,
-      "secs": 18.6
+      "secs": 0.7
     },
     {
       "scenario": "c07_directing_needs_local_x",
@@ -89,7 +89,7 @@
       "theory_model": "ok",
       "cuts": "-",
       "pass": true,
-      "secs": 19.6
+      "secs": 0.3
     },
     {
       "scenario": "c08_conferring_control_plane",
@@ -101,7 +101,7 @@
       "theory_model": "ok",
       "cuts": "-",
       "pass": true,
-      "secs": 19.8
+      "secs": 0.7
     },
     {
       "scenario": "c09_cp_timing",
@@ -113,7 +113,7 @@
       "theory_model": "ok",
       "cuts": "-",
       "pass": true,
-      "secs": 22.0
+      "secs": 0.4
     },
     {
       "scenario": "c10_channel_route_cascade",
@@ -125,7 +125,7 @@
       "theory_model": "ok",
       "cuts": "-",
       "pass": true,
-      "secs": 20.8
+      "secs": 0.4
     },
     {
       "scenario": "c11_channel_cut",
@@ -137,7 +137,7 @@
       "theory_model": "ok",
       "cuts": "-up:ok",
       "pass": true,
-      "secs": 38.2
+      "secs": 0.7
     },
     {
       "scenario": "c12_connection_cut",
@@ -149,7 +149,7 @@
       "theory_model": "ok",
       "cuts": "-mid:ok",
       "pass": true,
-      "secs": 38.7
+      "secs": 0.7
     },
     {
       "scenario": "c13_conferring_cut",
@@ -161,7 +161,7 @@
       "theory_model": "ok",
       "cuts": "-iss:ok",
       "pass": true,
-      "secs": 38.4
+      "secs": 0.7
     },
     {
       "scenario": "c14_directing_cut",
@@ -173,7 +173,7 @@
       "theory_model": "ok",
       "cuts": "-ctl:ok",
       "pass": true,
-      "secs": 36.8
+      "secs": 0.7
     },
     {
       "scenario": "c15_fanout",
@@ -185,7 +185,7 @@
       "theory_model": "ok",
       "cuts": "-",
       "pass": true,
-      "secs": 20.6
+      "secs": 0.7
     },
     {
       "scenario": "c16_boundary_not_crossed",
@@ -197,7 +197,7 @@
       "theory_model": "ok",
       "cuts": "-",
       "pass": true,
-      "secs": 18.3
+      "secs": 0.4
     },
     {
       "scenario": "c17_two_planes",
@@ -209,7 +209,7 @@
       "theory_model": "ok",
       "cuts": "-",
       "pass": true,
-      "secs": 21.0
+      "secs": 0.4
     },
     {
       "scenario": "c18_micro_01_mixed",
@@ -221,7 +221,7 @@
       "theory_model": "ok",
       "cuts": "-db-1:ok -config-server:ok",
       "pass": true,
-      "secs": 67.1
+      "secs": 2.3
     },
     {
       "scenario": "c19_cycle",
@@ -233,7 +233,7 @@
       "theory_model": "ok",
       "cuts": "-",
       "pass": true,
-      "secs": 17.6
+      "secs": 0.3
     },
     {
       "scenario": "c20_static_x_supply",
@@ -245,7 +245,7 @@
       "theory_model": "ok",
       "cuts": "-up:ok",
       "pass": true,
-      "secs": 34.6
+      "secs": 0.7
     }
   ]
 }

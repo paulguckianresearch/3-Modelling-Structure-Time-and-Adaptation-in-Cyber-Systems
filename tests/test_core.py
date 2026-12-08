@@ -219,15 +219,27 @@ def test_rollout_schedule_and_time_ablation():
     assert run_scenario(sa)[0]["frac_reached_before_observation"] == 1.0
 
 
-def test_revoke_trust_changes_outcome_and_remediation_alone_does_not():
+def test_revoke_trust_converges_and_remediation_alone_churns():
     from experiments.archetypes import exp3_specs
     sp = exp3_specs()
-    ext = {}
+    clean, ever = {}, {}
     for k in ("open_loop", "closed_remediate_only", "closed_loop"):
         rs = [run_scenario(sp[k], seed=100 + i)[0] for i in range(10)]
-        ext[k] = np.mean([len(r["reached_set"]) for r in rs])
-    assert abs(ext["closed_remediate_only"] - ext["open_loop"]) < 1.5
-    assert ext["closed_loop"] < ext["open_loop"] - 2
+        clean[k] = np.mean([r["final_extent"] == 0 for r in rs])
+        ever[k] = np.mean([r["ever_reached_fraction"] for r in rs])
+    assert clean["open_loop"] == 0.0 and clean["closed_remediate_only"] == 0.0
+    assert clean["closed_loop"] == 1.0
+    assert ever["closed_remediate_only"] > 0.9          # every node still reached
+
+
+def test_executable_experiments_agree_with_model():
+    """Experiments 1 and 2 exact, Experiment 3 ordinal, in the local harness."""
+    from experiments import archetypes_executable as ax
+    e1, e2, e3 = ax.exp1_exec(), ax.exp2_exec(), ax.exp3_exec(4)
+    assert e1["all_exact"] and e2["all_exact"]
+    assert e3["signature_exec"] and e3["signature_model"]
+    assert e3["exec_clean_at_horizon"]["closed_loop"] == 1.0
+    assert e3["exec_clean_at_horizon"]["closed_remediate_only"] == 0.0
 
 
 def test_entry_certain_makes_disturbance_the_premise():

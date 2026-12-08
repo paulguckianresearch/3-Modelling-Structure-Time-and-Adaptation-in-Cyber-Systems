@@ -279,6 +279,8 @@ adaptation:
   sigma_d: 0.03
   sigma_r: 0.5
   threshold: 0.02
+  act_in_deterministic: false
+  simple_policy: true
   actions_allowed:
   - remediate
 rates:

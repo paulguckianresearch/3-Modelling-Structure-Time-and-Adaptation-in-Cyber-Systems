@@ -1,0 +1,238 @@
+{
+  "mode": "local_harness",
+  "exp1": {
+    "rows": {
+      "S1_flat": {
+        "exec": [
+          "h00",
+          "h01",
+          "h02",
+          "h03",
+          "h04",
+          "h05",
+          "h06",
+          "h07",
+          "h08",
+          "h09",
+          "h10",
+          "h11",
+          "h12",
+          "h13",
+          "h14",
+          "h15",
+          "h16",
+          "h17",
+          "h18",
+          "h19",
+          "h20",
+          "h21",
+          "h22",
+          "h23"
+        ],
+        "model": [
+          "h00",
+          "h01",
+          "h02",
+          "h03",
+          "h04",
+          "h05",
+          "h06",
+          "h07",
+          "h08",
+          "h09",
+          "h10",
+          "h11",
+          "h12",
+          "h13",
+          "h14",
+          "h15",
+          "h16",
+          "h17",
+          "h18",
+          "h19",
+          "h20",
+          "h21",
+          "h22",
+          "h23"
+        ],
+        "exact": true
+      },
+      "S2_segmented": {
+        "exec": [
+          "h00",
+          "h01",
+          "h02",
+          "h03",
+          "h04",
+          "h05",
+          "h06",
+          "h07"
+        ],
+        "model": [
+          "h00",
+          "h01",
+          "h02",
+          "h03",
+          "h04",
+          "h05",
+          "h06",
+          "h07"
+        ],
+        "exact": true
+      },
+      "S3_isolated_critical": {
+        "exec": [
+          "h00",
+          "h01",
+          "h02",
+          "h03",
+          "h04",
+          "h05",
+          "h06",
+          "h07",
+          "h08",
+          "h09",
+          "h10",
+          "h11",
+          "h12",
+          "h13",
+          "h14",
+          "h15"
+        ],
+        "model": [
+          "h00",
+          "h01",
+          "h02",
+          "h03",
+          "h04",
+          "h05",
+          "h06",
+          "h07",
+          "h08",
+          "h09",
+          "h10",
+          "h11",
+          "h12",
+          "h13",
+          "h14",
+          "h15"
+        ],
+        "exact": true
+      },
+      "S4_redundant_channel": {
+        "exec": [
+          "h00",
+          "h01",
+          "h02",
+          "h03",
+          "h04",
+          "h05",
+          "h06",
+          "h07",
+          "h08",
+          "h09",
+          "h10",
+          "h11",
+          "h12",
+          "h13",
+          "h14",
+          "h15"
+        ],
+        "model": [
+          "h00",
+          "h01",
+          "h02",
+          "h03",
+          "h04",
+          "h05",
+          "h06",
+          "h07",
+          "h08",
+          "h09",
+          "h10",
+          "h11",
+          "h12",
+          "h13",
+          "h14",
+          "h15"
+        ],
+        "exact": true
+      }
+    },
+    "all_exact": true,
+    "signature_exec": true
+  },
+  "exp2": {
+    "rows": {
+      "T1_immediate": {
+        "exec_frac_before_obs": 1.0,
+        "model_frac_before_obs": 1.0,
+        "exec_ever": 1.0,
+        "model_ever": 1.0,
+        "exec_first_obs": 5,
+        "model_first_obs": 5,
+        "exec_revocations": [
+          [
+            5,
+            "vendor"
+          ]
+        ],
+        "exact": true
+      },
+      "T2_staged": {
+        "exec_frac_before_obs": 0.1,
+        "model_frac_before_obs": 0.1,
+        "exec_ever": 0.1,
+        "model_ever": 0.1,
+        "exec_first_obs": 5,
+        "model_first_obs": 5,
+        "exec_revocations": [
+          [
+            5,
+            "vendor"
+          ]
+        ],
+        "exact": true
+      }
+    },
+    "all_exact": true,
+    "signature_exec": true,
+    "policy_signature_exec": true
+  },
+  "exp3": {
+    "exec_mean_extent": {
+      "open_loop": 1.0,
+      "closed_remediate_only": 0.387,
+      "closed_loop": 0.0
+    },
+    "model_mean_extent": {
+      "open_loop": 1.0,
+      "closed_remediate_only": 0.567,
+      "closed_loop": 0.0
+    },
+    "exec_clean_at_horizon": {
+      "open_loop": 0.0,
+      "closed_remediate_only": 0.0,
+      "closed_loop": 1.0
+    },
+    "model_clean_at_horizon": {
+      "open_loop": 0.0,
+      "closed_remediate_only": 0.0,
+      "closed_loop": 1.0
+    },
+    "exec_mean_resets": {
+      "open_loop": 0.0,
+      "closed_remediate_only": 44.3,
+      "closed_loop": 7.9
+    },
+    "exec_median_paired_diff": 1.0,
+    "exec_frac_closed_lower": 1.0,
+    "exec_median_paired_diff_remediate_only": 0.633,
+    "model_median_paired_diff": 1.0,
+    "model_frac_closed_lower": 1.0,
+    "signature_exec": true,
+    "signature_model": true,
+    "remediate_only_signature_exec": true,
+    "n_seeds": 10
+  }
+}

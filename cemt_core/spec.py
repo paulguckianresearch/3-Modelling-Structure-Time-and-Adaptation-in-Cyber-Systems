@@ -174,9 +174,13 @@ class TimeSpec:
     drift_increment: float = 0.08
     exfil_dwell_steps: int = 5
     max_steps: int = 50
-    # rollout schedule per directing plane: group -> {"canary": [ids], "interval": k}
-    # canary members are pushed from the first push step; the rest from
-    # interval steps later. With Time ablated the interval is treated as 0.
+    # rollout schedule per directing plane, group -> one of
+    #   {"canary": [ids], "interval": k}      canary at delay 0, rest at k
+    #   {"random_max": k, "seed": s}          per-member delay ~ U{0..k}, seeded
+    #   {"delays": {id: d, ...}}              explicit
+    # Materialised once by build_network into a per-member delay map so the
+    # model and the micro-system push on identical schedules. With Time
+    # ablated every delay is treated as 0.
     rollout: Dict[str, Dict] = field(default_factory=dict)
 
 
@@ -192,6 +196,16 @@ class AdaptationSpec:
     # fixed policy threshold theta_d: remediation acts only while the observed
     # compromise fraction exceeds it. 0.0 = act on any observation.
     threshold: float = 0.0
+    # In deterministic mode Layer 5 normally does not act (structural tier).
+    # Set True to run the fixed policy deterministically (every observed node
+    # remediated, revocation on first observed member) while gates stay at 1,
+    # as Experiment 2 requires.
+    act_in_deterministic: bool = False
+    # Fixed policy as stated in Paper 3A: each observed node is remediated with
+    # probability synchrony x remediation_capability, no capacity dynamics.
+    # False keeps the Code80 adaptive-capacity form (overwhelm, a(t)) used by
+    # the later papers.
+    simple_policy: bool = False
     actions_allowed: List[DefenderActionKind] = field(
         default_factory=lambda: [DefenderActionKind.REMEDIATE])
 

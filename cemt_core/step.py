@@ -82,6 +82,9 @@ def run_one_trial(net: NetworkState, rng: np.random.Generator,
             apply_delta(net, st, layer3_systemic(net, st, rng))
         if ab.time:
             apply_delta(net, st, layer4_temporal(net, st))
+        # o(t): the observation the defender acts on this step, recorded
+        # before Layer 5 so that remediation does not erase it from the audit
+        xo_pre = x_obs(net, st)
         n_rem = 0
         if ab.adaptation:
             d5 = layer5_adaptation(net, st, rng)
@@ -92,7 +95,7 @@ def run_one_trial(net: NetworkState, rng: np.random.Generator,
 
         st.audit["step"].append(step)
         st.audit["x_true"].append(x_true(net, st))
-        st.audit["x_obs"].append(x_obs(net, st))
+        st.audit["x_obs"].append(xo_pre)
         st.audit["remediated"].append(n_rem)
         st.audit["drift_mean"].append(float(st.drift[~net.external].mean()))
 
@@ -116,6 +119,8 @@ def run_one_trial(net: NetworkState, rng: np.random.Generator,
     else:
         frac_before_obs = float(np.isin(st.compromise, [1, 2, 3])[est].mean())
     reached_mask = np.isin(st.compromise, [1, 2, 3])          # all nodes
+    ever = {n_ for _, n_, _ in st.audit["reached"] if not net.external[net.index[n_]]}
+    ever_frac = len(ever) / max(int(est.sum()), 1)
     impact_mask = reached_mask & est                          # estate only
     return {
         "entry": net.ids[entry],
@@ -127,6 +132,8 @@ def run_one_trial(net: NetworkState, rng: np.random.Generator,
         "impact_true": float(net.impact[impact_mask].sum()),
         "t_collapse": t_collapse,
         "first_observed_step": first_obs,
+        "ever_reached_fraction": ever_frac,
+        "final_extent": float(np.isin(st.compromise, [1, 2, 3])[est].mean()),
         "frac_reached_before_observation": frac_before_obs,
         "n_remediations": len(st.audit.get("remediations", [])),
         "revocations": list(st.audit.get("revocations", [])),

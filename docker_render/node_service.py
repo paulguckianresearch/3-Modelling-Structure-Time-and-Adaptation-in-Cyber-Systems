@@ -23,6 +23,17 @@ Observer side (outside the model): /status and /act. The probe drives
 rounds by calling /act on every compromised node; a node infected in round
 k acts from round k+1 (the one-step detection window of Layer 4).
 
+Defender side (the fixed policy, run by the observer in the probe):
+  /reset    restore this node to healthy (state restoration)
+  /revoke   as directing controller, stop pushing (admission withdrawn)
+
+Rollout (Time): a directing controller pushes member m only when
+  round >= owned_round + 1 + delay[m], with delays from ROLLOUT="m=d,...".
+
+Gating (stochastic runs): a delivery succeeds with probability P_CONN,
+P_CHAN or P_CP for this node, drawn from a per-node RNG seeded by RNG_SEED,
+so runs are reproducible. Deterministic runs set every P to 1.
+
 Relations (outward, executed on /act in this order, matching layers.py):
   connection     CONN_PEERS         POST peer/deliver/connection
   channel        CHANNEL_DOWNSTREAM POST down/deliver/channel
@@ -67,6 +78,14 @@ CP_GROUP = env("CP_GROUP")                 # group id when this node is directin
 CP_MEMBERS = env_list("CP_MEMBERS")
 CP_TOKEN = env("CP_TOKEN")
 CP_MEMBER_TOKENS = env_list("CP_MEMBER_TOKENS")
+ROLLOUT = {k: int(v) for k, v in (x.split("=", 1) for x in env_list("ROLLOUT"))}
+VISIBLE = env("VISIBLE", "1") == "1"
+P_CONN = float(env("P_CONN", "1"))
+P_CHAN = float(env("P_CHAN", "1"))
+P_CP = float(env("P_CP", "1"))
+RNG_SEED = int(env("RNG_SEED", "0"))
+import random as _random
+RNG = _random.Random(RNG_SEED)
 
 # address book: "id=host:port,..." ; in Docker every id resolves to id:8000
 ADDRS = dict(x.split("=", 1) for x in env_list("ADDRS"))
@@ -83,6 +102,9 @@ STATE = {
     "via": None,
     "planes_owned": {},         # group -> step
     "acted_steps": [],
+    "revoked": {},              # group -> step (as controller)
+    "resets": [],               # steps at which this node was reset
+    "visible": VISIBLE,
     "flags": {"I": INTERFACE, "X": EXEC_PATHWAY, "A": AUTHORITY},
 }
 LOCK = threading.Lock()
@@ -139,7 +161,7 @@ def has_a(delivery_confers_a):
 
 
 def process_payload(step, via, payload, confers_x=False, confers_a=False,
-                    needs_interface=True):
+                    needs_interface=True, p_gate=1.0):
     """The kill chain at this node. Returns (http status, message)."""
     if needs_interface and not has_i():
         return 403, "no interface"
@@ -147,6 +169,11 @@ def process_payload(step, via, payload, confers_x=False, confers_a=False,
         return 409, "no execution pathway"
     if not has_a(confers_a):
         return 409, "no authority"
+    with LOCK:
+        if STATE["compromised"]:
+            return 200, "already compromised"
+    if p_gate < 1.0 and RNG.random() >= p_gate:
+        return 202, "delivery did not take"          # stochastic gate failed
     with LOCK:
         if STATE["compromised"]:
             return 200, "already compromised"
@@ -182,8 +209,10 @@ def act(step):
             with LOCK:
                 STATE["planes_owned"][CP_GROUP] = step
             log.append(("control_plane", CP_GROUP, 200, "plane owned"))
-        elif owned_at < step:
+        elif owned_at < step and CP_GROUP not in STATE["revoked"]:
             for m in CP_MEMBERS:
+                if step - owned_at < ROLLOUT.get(m, 0) + 1:
+                    continue                               # not yet scheduled
                 s, r = http("POST", m, "/deliver/cp", {**body, "token": CP_TOKEN})
                 log.append(("control_plane_directing", m, s, r.get("msg")))
 
@@ -226,18 +255,32 @@ class Handler(BaseHTTPRequestHandler):
                 code, msg = process_payload(step, "entry", b.get("payload"))
         elif self.path == "/deliver/connection":
             code, msg = process_payload(step, "connection", b.get("payload"),
-                                        needs_interface=False)
+                                        needs_interface=False, p_gate=P_CONN)
         elif self.path == "/deliver/channel":
             # arrival along the route: X is the route, admission preceded it
             code, msg = process_payload(step, "channel", b.get("payload"),
-                                        confers_x=True, needs_interface=False)
+                                        confers_x=True, needs_interface=False, p_gate=P_CHAN)
         elif self.path == "/deliver/cp":
             if b.get("token") not in CP_MEMBER_TOKENS:
                 code, msg = 403, "not a plane member"
             else:
                 # directing form: admission composed, X and A local
                 code, msg = process_payload(step, "control_plane_directing",
-                                            b.get("payload"), needs_interface=False)
+                                            b.get("payload"), needs_interface=False, p_gate=P_CP)
+        elif self.path == "/reset":
+            with LOCK:
+                STATE.update(compromised=False, step=None, via=None)
+                STATE["resets"].append(step)
+            try:
+                os.remove(STATE_PATH)
+            except OSError:
+                pass
+            code, msg = 200, "reset"
+        elif self.path == "/revoke":
+            with LOCK:
+                if CP_GROUP:
+                    STATE["revoked"][CP_GROUP] = step
+            code, msg = 200, "revoked" if CP_GROUP else "not a controller"
         else:
             code, msg = 404, "not found"
         self._send(code, {"msg": msg, "node": NODE_ID})

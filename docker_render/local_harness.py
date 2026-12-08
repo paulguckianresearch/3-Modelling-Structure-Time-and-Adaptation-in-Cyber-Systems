@@ -30,13 +30,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def run_local(spec_path: str, removed: str | None = None, base_port: int = 9100,
-              verbose: bool = False) -> dict:
-    spec = load_spec(spec_path)
+              verbose: bool = False, seed: int = 0) -> dict:
+    spec = load_spec(spec_path) if isinstance(spec_path, str) else spec_path
     if removed == spec.entry_node:
         raise ValueError("cannot remove the entry node; choose a supplier")
     ids = [n.id for n in spec.nodes]
     addrs = {n: f"127.0.0.1:{base_port + i}" for i, n in enumerate(ids)}
-    envs = node_envs(spec, addrs)
+    envs = node_envs(spec, addrs, trial_seed=seed)
     procs = []
     tmp = tempfile.mkdtemp(prefix="cemt_")
     t0 = time.time()
@@ -56,11 +56,11 @@ def run_local(spec_path: str, removed: str | None = None, base_port: int = 9100,
         if missing:
             raise RuntimeError(f"services not ready: {missing}")
         if log: log(f"[harness +{time.time()-t0:5.1f}s] all ready, driving")
-        observed = probe.drive(live, spec.entry_node, spec.time.max_steps, log=log)
+        observed = probe.drive(live, spec.entry_node, spec.time.max_steps, log=log, spec=spec, seed=seed)
         if log: log(f"[harness +{time.time()-t0:5.1f}s] observed; running model")
-        predicted = probe.predict(spec_path, removed=removed)
+        predicted = probe.predict(spec_path, removed=removed) if isinstance(spec_path, str) else None
         if log: log(f"[harness +{time.time()-t0:5.1f}s] done")
-        verdict = probe.compare(observed, predicted)
+        verdict = probe.compare(observed, predicted) if predicted is not None else {}
         return {"spec": spec.id, "removed": removed, "observed": observed,
                 "predicted": predicted, "verdict": verdict}
     finally:

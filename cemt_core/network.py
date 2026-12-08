@@ -68,6 +68,8 @@ class NetworkState:
     control_planes: Dict[str, tuple] = field(default_factory=dict)
     # conferring control planes: group id -> (issuer index, member indices)
     conferring_planes: Dict[str, tuple] = field(default_factory=dict)
+    # rollout delays per directing plane: group -> {member index: delay}
+    rollout_delays: Dict[str, Dict[int, int]] = field(default_factory=dict)
 
     def capability_static(self, j: int) -> bool:
         """I ∧ X ∧ A from the static supply table (any supplier, any state)."""
@@ -129,6 +131,23 @@ def build_network(spec: ScenarioSpec, rng: np.random.Generator) -> NetworkState:
 
     sup = {c: np.array([len(table.supply(nid, c)) > 0 for nid in ids]) for c in Condition}
 
+    rollout_delays: Dict[str, Dict[int, int]] = {}
+    for g, sched in spec.time.rollout.items():
+        if g not in control_planes:
+            continue
+        members = control_planes[g][1]
+        if "delays" in sched:
+            d = {index[m]: int(v) for m, v in sched["delays"].items() if m in index}
+        elif "random_max" in sched:
+            r = np.random.default_rng(int(sched.get("seed", spec.seed)))
+            draws = r.integers(0, int(sched["random_max"]) + 1, size=len(members))
+            d = {int(m): int(v) for m, v in zip(members, draws)}
+        else:
+            canary = {index[c] for c in sched.get("canary", []) if c in index}
+            k = int(sched.get("interval", 0))
+            d = {int(m): (0 if m in canary else k) for m in members}
+        rollout_delays[g] = d
+
     return NetworkState(
         spec=spec, table=table, ids=ids, index=index, N=N,
         sup_I=sup[Condition.INTERFACE], sup_X=sup[Condition.EXECUTION_PATHWAY],
@@ -138,6 +157,7 @@ def build_network(spec: ScenarioSpec, rng: np.random.Generator) -> NetworkState:
         x_prob=x_prob, a_prob=a_prob, visible=visible, impact=impact,
         access=access, conferral=conferral,
         control_planes=control_planes, conferring_planes=conferring_planes,
+        rollout_delays=rollout_delays,
     )
 
 

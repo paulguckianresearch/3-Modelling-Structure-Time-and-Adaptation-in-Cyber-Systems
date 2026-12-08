@@ -41,14 +41,19 @@ def _compose(bundle, *args, timeout=600):
 
 
 def run_docker(spec_path: str, runs_dir: str, removed: str | None = None) -> dict:
-    """Same contract as run_local, executed against the compose bundle.
-    Fresh containers for every run so state never carries over."""
+    """Same contract as run_local, executed against the compose bundle."""
     from cemt_core.spec import load_spec
-    spec = load_spec(spec_path)
+    return run_docker_spec(load_spec(spec_path), runs_dir, removed=removed, spec_path=spec_path)
+
+
+def run_docker_spec(spec, runs_dir: str, removed: str | None = None, seed: int = 0,
+                    spec_path: str | None = None) -> dict:
+    """Run one spec object under Docker Compose. Fresh containers every run so
+    state never carries over; `seed` seeds the per-node gates and the defender."""
     if removed == spec.entry_node:
         raise ValueError("cannot remove the entry node")
-    bundle = os.path.join(runs_dir, spec.id)
-    write_bundle(spec, bundle)
+    bundle = os.path.join(runs_dir, f"{spec.id}_s{seed}" if seed else spec.id)
+    write_bundle(spec, bundle, trial_seed=seed)
     out = os.path.join(bundle, "out")
     os.makedirs(out, exist_ok=True)
     tag = f"probe_{removed}.json" if removed else "probe.json"
@@ -86,7 +91,7 @@ def run_docker(spec_path: str, runs_dir: str, removed: str | None = None) -> dic
         node_services = [n.id for n in spec.nodes if n.id != removed]
         _compose(bundle, "up", "-d", "--force-recreate", "--remove-orphans", *node_services)
         cmd = ["run", "--rm", "--no-deps", "probe", "python", "probe.py", "/app/spec.yaml",
-               "--out", f"/app/out/{tag}"]
+               "--out", f"/app/out/{tag}", "--seed", str(seed)]
         if removed:
             cmd += ["--removed", removed]
         try:

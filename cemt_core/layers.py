@@ -204,14 +204,13 @@ def layer2_systematic(net: NetworkState, st: SystemState,
     for g, (ctl, members) in net.control_planes.items():
         if not st.owned_cp.get(g, False) or g in st.revoked_cp:
             continue
-        sched = net.spec.time.rollout.get(g)
+        delays = net.rollout_delays.get(g, {})
         for j in members:
             if not healthy[j] or not path_capability(net, j, "I"):
                 continue
-            if sched and net.spec.ablation.time:
-                canary = {net.index[c] for c in sched.get("canary", []) if c in net.index}
-                since = st.step - st.owned_at.get(g, st.step)
-                if j not in canary and since < int(sched.get("interval", 0)) + 1:
+            if delays and net.spec.ablation.time:
+                since = st.step - st.owned_at.get(g, st.step)   # 1 on the first push step
+                if since < delays.get(int(j), 0) + 1:
                     continue
             p = 1.0 if det else (r.beta_conn * min(1.0, r.authority_boost)
                                  * net.x_prob[j] * st.exec_modifier[j] * net.a_prob[j] * T)
@@ -286,7 +285,8 @@ def layer5_adaptation(net: NetworkState, st: SystemState,
     xo = x_obs(net, st)
     overwhelm = max(0.01, st.a * np.exp(-ad.overwhelm_coefficient * xo))
     n_rem = 0
-    if not det and xo > ad.threshold:          # fixed policy: u(t)=1 iff o(t) > theta_d
+    acts = (not det) or ad.act_in_deterministic
+    if acts and xo > ad.threshold:             # fixed policy: u(t)=1 iff o(t) > theta_d
         obs = observed_mask(net, st)
         # revoke trust: withdraw the admission configured for any directing
         # controller one of whose members is observed compromised. This is
@@ -298,8 +298,14 @@ def layer5_adaptation(net: NetworkState, st: SystemState,
                     st.revoked_cp[g] = st.step
                     st.audit.setdefault("revocations", []).append((st.step, g))
         cand = np.flatnonzero(obs)
+        if det:
+            p_rem = 1.0
+        elif ad.simple_policy:
+            p_rem = ad.synchrony * ad.remediation_capability
+        else:
+            p_rem = ad.synchrony * ad.remediation_capability * overwhelm
         for j in cand:
-            if rng.random() < ad.synchrony * ad.remediation_capability * overwhelm:
+            if rng.random() < p_rem:
                 st.compromise[j] = NodeState.HEALTHY
                 st.compromised_at[j] = -1
                 st.drift[j] = max(0.0, st.drift[j] - 0.1)
@@ -315,6 +321,8 @@ def layer5_adaptation(net: NetworkState, st: SystemState,
     recovery = ad.tau_a * max(0.0, cc - st.a) * overwhelm
     decay = ad.tau_a * max(0.0, st.a - cc) * (1.0 - overwhelm) * 0.3
     a_next = max(cc * 0.05, min(1.0, st.a + recovery - decay - degrade + restore))
+    if ad.simple_policy:
+        a_next = 1.0                                  # no capacity dynamics
     return StateDelta(a_delta=a_next - st.a, n_remediated=n_rem, source="layer5")
 
 
